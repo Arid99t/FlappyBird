@@ -11,16 +11,16 @@ public class Player : MonoBehaviour
     private int spriteIndex;
 
     [Header("Pressure → Height mapping")]
-    public float minY = -2.5f;       // starting height at pressure = minPressure
-    public float maxY = 10f;          // top height at pressure = maxPressure
-    public float minPressure = 0f;   // ADC low
-    public float maxPressure = 600f;// ADC high
+    public float minY = -2.5f;        // height at minPressure
+    public float maxY = 4f;           // height at maxPressure
+    public float minPressure = 0f;    // ADC low
+    public float maxPressure = 1023f; // ADC high
 
     [Header("Motion smoothing")]
     [Tooltip("Time for SmoothDamp to get ~63% to target. Try 0.08–0.2.")]
-    public float smoothTime = 0.05f;
+    public float smoothTime = 0.12f;
     [Tooltip("Caps how fast we can move per second.")]
-    public float maxSpeed = 90f;
+    public float maxSpeed = 50f;
 
     private float velY; // SmoothDamp internal velocity
 
@@ -28,8 +28,8 @@ public class Player : MonoBehaviour
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
 
-        // Lock starting position to minY
-        Vector3 p = transform.position;
+        // Start exactly at minY as requested
+        var p = transform.position;
         p.y = minY;
         transform.position = p;
 
@@ -53,16 +53,28 @@ public class Player : MonoBehaviour
     {
         if (udpListener == null) return;
 
-        // Choose smoothed if enabled
-        float raw = udpListener.useSmoothedPressure ? udpListener.smoothedPressure
-                                                    : udpListener.currentPressure;
+        // Choose data source. If smoothing is enabled but we haven't seen a packet yet,
+        // fall back to raw so we don't produce NaN.
+        float raw = (udpListener.useSmoothedPressure && udpListener.hasPressure)
+            ? udpListener.smoothedPressure
+            : udpListener.currentPressure;
 
-        // Clamp, normalize, map to world Y
+        // Hard guard against garbage inputs
+        if (float.IsNaN(raw) || float.IsInfinity(raw))
+            raw = minPressure;
+
+        // Clamp within expected ADC range
         float clamped = Mathf.Clamp(raw, minPressure, maxPressure);
-        float t = Mathf.InverseLerp(minPressure, maxPressure, clamped);
+
+        // Map to 0..1 safely even if someone sets min==max
+        float denom = maxPressure - minPressure;
+        float t = denom > 1e-6f ? (clamped - minPressure) / denom : 0f;
+        t = Mathf.Clamp01(t);
+
+        // Convert to world-space Y
         float targetY = Mathf.Lerp(minY, maxY, t);
 
-        // SmoothDamp to glide to target
+        // Smoothly glide to target
         float newY = Mathf.SmoothDamp(transform.position.y, targetY, ref velY, smoothTime, maxSpeed);
         transform.position = new Vector3(transform.position.x, newY, transform.position.z);
     }
@@ -76,9 +88,18 @@ public class Player : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (other.CompareTag("Pipe") || other.CompareTag("Obstacle"))
-            FindObjectOfType<GameManager>().GameOver();
-        else if (other.CompareTag("ScoreZone"))
+        if (other.CompareTag("ScoreZone"))
+        {
             FindObjectOfType<GameManager>().IncreaseScore();
+            return;
+        }
+
+        // Ignore "Pipe" for game-over in this mode.
+        // If you have other hazards tagged "Obstacle", keep this:
+        if (other.CompareTag("Obstacle"))
+        {
+            FindObjectOfType<GameManager>().GameOver();
+        }
     }
+
 }

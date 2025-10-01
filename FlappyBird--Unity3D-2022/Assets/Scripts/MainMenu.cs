@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.SocialPlatforms.Impl;
 
 public class MainMenu : MonoBehaviour
 {
@@ -37,17 +38,19 @@ public class MainMenu : MonoBehaviour
 
         if (spriteRenderer == null)
         {
-            Debug.LogError("[MainMenu] Missing SpriteRenderer. Did you assign 'player' in the inspector?");
+            Debug.LogError("[MainMenu] Missing SpriteRenderer. Assign 'player' in the inspector.");
+            CancelInvoke(nameof(FlappingWingsBird));
             return;
         }
 
         if (spriteArr == null || spriteArr.Length == 0)
         {
             Debug.LogError("[MainMenu] spriteArr is empty. Drag your bird frames into the array in the inspector.");
+            CancelInvoke(nameof(FlappingWingsBird)); // stop repeating until you fix it
             return;
         }
 
-        spriteIndex = (spriteIndex + 1) % spriteArr.Length; // safe wrap
+        spriteIndex = (spriteIndex + 1) % spriteArr.Length;
         spriteRenderer.sprite = spriteArr[spriteIndex];
     }
 
@@ -62,4 +65,7 @@ public class MainMenu : MonoBehaviour
         Debug.LogWarning("Closing the game... (not visible in the editor)");
         Application.Quit();
    }
+
+    
+
 }

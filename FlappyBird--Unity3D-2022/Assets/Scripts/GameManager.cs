@@ -3,6 +3,7 @@ using TMPro;
 
 public class GameManager : MonoBehaviour
 {
+    public bool singlePipeMode = true;
     private int score;
     public bool isOnGame = false;
     // public float difficultyMultiplier;
@@ -63,20 +64,25 @@ public class GameManager : MonoBehaviour
         ResetScore();
         playButton.SetActive(false);
         overlayGameOver.SetActive(false);
-        scoreObject.SetActive(true);
         Player.SetActive(true);
-        Player.transform.position = new Vector3(0f,0f,1f);
+        Player.transform.position = new Vector3(0f, 0f, 1f);
 
         Time.timeScale = 1f;
         isOnGame = true;
 
-        pipes = FindObjectsOfType<Pipes>();
-
-        for (int i=0; i < pipes.Length; i++)
+        if (!singlePipeMode)
         {
-            Destroy(pipes[i].gameObject);
+            var pipes = FindObjectsOfType<Pipes>();
+            foreach (var p in pipes) Destroy(p.gameObject);
         }
     }
+
+    public void DecreaseScore()
+    {
+        score = Mathf.Max(0, score - 1);
+        scoreText.text = score.ToString();
+    }
+
 
     public void GameOver()
     {

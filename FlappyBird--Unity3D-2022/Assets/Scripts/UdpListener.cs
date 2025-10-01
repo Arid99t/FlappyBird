@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Collections.Concurrent;
+using System.Globalization;
 using UnityEngine;
 
 public class UdpListener : MonoBehaviour
@@ -20,7 +21,7 @@ public class UdpListener : MonoBehaviour
     public float currentPressure;
 
     [Tooltip("Exponential moving average of pressure (smoother).")]
-    public float smoothedPressure = float.NaN;
+    public float smoothedPressure;
 
     [Range(0.01f, 0.5f)]
     [Tooltip("Lower = smoother, more lag. Try 0.1–0.2.")]
@@ -29,19 +30,25 @@ public class UdpListener : MonoBehaviour
     [Tooltip("Player will read smoothedPressure if true, else currentPressure.")]
     public bool useSmoothedPressure = true;
 
+    [NonSerialized] public bool hasPressure = false;
+
     private UdpClient _udp;
     private Thread _recvThread;
     private volatile bool _running;
 
-    // Thread-safe mailbox to hand messages to the main thread
     private readonly ConcurrentQueue<string> _inbox = new ConcurrentQueue<string>();
 
     void Start()
     {
+        // Initialize to something sane so nothing is NaN before first packet
+        currentPressure = 0f;
+        smoothedPressure = 0f;
+        hasPressure = false;
+
         try
         {
             _udp = new UdpClient(listenPort);
-            _udp.Client.ReceiveTimeout = 0; // non-blocking via thread loop
+            _udp.Client.ReceiveTimeout = 0;
             _running = true;
 
             _recvThread = new Thread(ReceiveLoop) { IsBackground = true, Name = "UDP-ReceiveLoop" };
@@ -57,34 +64,37 @@ public class UdpListener : MonoBehaviour
 
     void Update()
     {
-        // Drain queued messages on Unity thread
         while (_inbox.TryDequeue(out var msg))
         {
             if (logRawPackets) Debug.Log($"[UDP] {msg}");
 
             if (msg.StartsWith("PRESSURE:", StringComparison.OrdinalIgnoreCase))
             {
-                if (float.TryParse(msg.Substring(9), out var pressure))
+                // Parse with invariant culture to avoid comma/point drama
+                var s = msg.Substring(9).Trim();
+                if (float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var pressure))
                 {
                     currentPressure = pressure;
 
-                    // Exponential moving average to kill jitter
-                    if (float.IsNaN(smoothedPressure))
-                        smoothedPressure = pressure; // initialize
+                    if (!hasPressure)
+                    {
+                        smoothedPressure = pressure; // seed EMA
+                        hasPressure = true;
+                    }
                     else
+                    {
                         smoothedPressure = Mathf.Lerp(smoothedPressure, pressure, emaAlpha);
-
-                    // Debug.Log($"[UDP] raw={pressure:F1} smoothed={smoothedPressure:F1}");
+                    }
                 }
             }
             else if (msg.StartsWith("FINGER_DISTANCE:", StringComparison.OrdinalIgnoreCase))
             {
-                if (int.TryParse(msg.Substring(16), out var dist))
+                if (int.TryParse(msg.Substring(16), NumberStyles.Integer, CultureInfo.InvariantCulture, out var dist))
                     Debug.Log($"[UDP] Finger distance = {dist}");
             }
             else if (msg.StartsWith("MATERIAL_CONSTANT:", StringComparison.OrdinalIgnoreCase))
             {
-                if (int.TryParse(msg.Substring(18), out var mc))
+                if (int.TryParse(msg.Substring(18), NumberStyles.Integer, CultureInfo.InvariantCulture, out var mc))
                     Debug.Log($"[UDP] Material constant = {mc}");
             }
         }
@@ -98,7 +108,7 @@ public class UdpListener : MonoBehaviour
         {
             try
             {
-                byte[] data = _udp.Receive(ref any); // blocks until data arrives or socket closes
+                byte[] data = _udp.Receive(ref any);
                 string text = Encoding.ASCII.GetString(data);
                 _inbox.Enqueue(text);
             }
