@@ -98,9 +98,9 @@ public class GameManager : MonoBehaviour
         isOnGame = false;
     }
 
-    public void IncreaseScore()
+    public void IncreaseScore(int amount = 1)
     {
-        score++;
+        score += amount;
         scoreText.text = score.ToString();
         //IncreaseDifficulty();
         // pipes = FindObjectsOfType<Pipes>();

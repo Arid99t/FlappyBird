@@ -3,7 +3,15 @@ guid: 39c3dc9c1d993704082400d6614204e2
 MonoImporter:
   externalObjects: {}
   serializedVersion: 2
-  defaultReferences: []
+  defaultReferences:
+  - backgroundParallax: {instanceID: 0}
+  - groundParallax: {instanceID: 0}
+  - Player: {instanceID: 0}
+  - SpawnManager: {instanceID: 0}
+  - MainMenu: {instanceID: 0}
+  - scoreObject: {fileID: 100000, guid: fdad9d952ae84cafb74c63f2e694d042, type: 3}
+  - overlayGameOver: {instanceID: 0}
+  - playButton: {instanceID: 0}
   executionOrder: 0
   icon: {instanceID: 0}
   userData: 

@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System.Collections;
+using UnityEngine;
 
 [RequireComponent(typeof(Collider2D))]
 public class OnePipeController : MonoBehaviour
@@ -21,6 +22,14 @@ public class OnePipeController : MonoBehaviour
 
     [Header("Spawn pacing")]
     public float spawnDelay = 0f;
+
+    [Header("Alignment scoring")]
+    public float yTolerance = 0.35f;      // how close in Y counts as "same level"
+    [Range(0.5f, 1f)]
+    public float requiredCoverage = 0.9f; // % of the pass player must be aligned
+    float livedTime = 0f;
+    float alignedTime = 0f;
+    bool scoredThisPass = false;
 
     // internals
     Camera cam;
@@ -73,6 +82,8 @@ public class OnePipeController : MonoBehaviour
         // optional “miss” detection
         if (player != null)
         {
+            if (Mathf.Abs(player.position.y - transform.position.y) <= yTolerance)
+                alignedTime += Time.deltaTime;
             if (lastX > player.position.x && transform.position.x <= player.position.x)
             {
                 if (!collidedThisPass && gameManager != null)
@@ -84,7 +95,29 @@ public class OnePipeController : MonoBehaviour
         // fully off-screen when right edge < leftEdge
         float rightmost = transform.position.x + halfWidth;
         if (rightmost < leftEdge)
+        /* {
+             if (spawnDelay > 0f)
+             {
+                 waitingRespawn = true;
+                 Invoke(nameof(RespawnImmediate), spawnDelay);
+             }
+             else
+             {
+                 RespawnImmediate();
+             }
+         }*/
+
         {
+            // decide score based on coverage
+            if (!scoredThisPass && livedTime > 0f)
+            {
+                float coverage = alignedTime / livedTime;
+                if (coverage >= requiredCoverage && gameManager != null)
+                    gameManager.IncreaseScore(1);
+                // Debug.Log($"[OnePipe] coverage={coverage:P0}, aligned={alignedTime:F2}s of {livedTime:F2}s");
+                scoredThisPass = true;
+            }
+
             if (spawnDelay > 0f)
             {
                 waitingRespawn = true;
@@ -110,6 +143,9 @@ public class OnePipeController : MonoBehaviour
         pos.z = 1f;
         transform.position = pos;
 
+        livedTime = 0f;
+        alignedTime = 0f;
+        scoredThisPass = false;
         collidedThisPass = false;
         waitingRespawn = false;
 
@@ -142,14 +178,41 @@ public class OnePipeController : MonoBehaviour
         if (halfWidth < 0.01f) halfWidth = 0.01f;
     }
 
+    /*    void OnTriggerEnter2D(Collider2D other)
+        {
+            if (player != null && other.transform == player)
+            {
+                if (!collidedThisPass && gameManager != null)
+                {
+                    gameManager.IncreaseScore();
+                    StartCoroutine(DisruptAndRespawn());
+                }    
+                collidedThisPass = true;
+            }
+        }*/
+
     void OnTriggerEnter2D(Collider2D other)
     {
         if (player != null && other.transform == player)
         {
-            if (!collidedThisPass && gameManager != null)
-                gameManager.IncreaseScore();
+            /*if (gameManager != null)
+                gameManager.IncreaseScore(1);*/
+
             collidedThisPass = true;
+           /* StartCoroutine(DisruptAndRespawn());  */// start the coroutine
         }
+    }
+
+    IEnumerator DisruptAndRespawn()
+    {
+        sr.enabled = false;
+        col.enabled = false;
+
+        yield return new WaitForSeconds(0.3f);
+
+        sr.enabled = true;
+        col.enabled = true;
+        RespawnImmediate();
     }
 
 #if UNITY_EDITOR
